@@ -109,6 +109,9 @@ val preid_name : preid -> string
 
 (** Unique persistent names for pretty printing *)
 
+val strip_trailing_digits : string -> string
+(** Drop a trailing sequence of ASCII decimal digits. *)
+
 type ident_printer
 
 val create_ident_printer :

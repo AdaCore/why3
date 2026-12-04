@@ -669,8 +669,8 @@ let print_param_decl info fmt ls =
               (print_type_value info) ls.ls_value
     | _  ->
         let tvs = Term.ls_ty_freevars ls in
-        fprintf fmt ";; %S@\n@[<v2>(declare-fun %a %a)@]@\n@\n"
-          ls.ls_name.id_string (print_ident info) ls.ls_name
+        fprintf fmt "@[<v2>(declare-fun %a %a)@]@\n@\n"
+          (print_ident info) ls.ls_name
           (print_par info
              (fun fmt -> Format.fprintf fmt "(%a) %a"
                  (print_list space (print_type info)) ls.ls_args
@@ -690,9 +690,8 @@ let print_logic_decl_aux flag info fmt (ls,def) =
       info.incr_list_ldecls <- (ls, vsl, expr) :: info.incr_list_ldecls
     end else
       let tvs = Term.ls_ty_freevars ls in
-      fprintf fmt ";; %S@\n@[<v2>(define-fun%s %a %a)@]@\n@\n"
-        ls.ls_name.id_string flag
-        (print_ident info) ls.ls_name
+      fprintf fmt "@[<v2>(define-fun%s %a %a)@]@\n@\n"
+        flag (print_ident info) ls.ls_name
         (print_par info
            (fun fmt -> Format.fprintf fmt "@[<h>(%a) %a@]@ %a"
                (print_typed_var_list info) vsl
@@ -774,7 +773,7 @@ let print_info_model info =
 let print_prop info fmt (pr, f) =
   let tvs = Term.t_ty_freevars Ty.Stv.empty f in
   fprintf fmt ";; %S@\n@[<hov 2>(assert@ %a)@]@\n@\n"
-    pr.pr_name.id_string (* FIXME? collisions *)
+    (strip_trailing_digits pr.pr_name.id_string)
     (print_par info (fun fmt -> print_fmla info fmt f)) tvs
 
 let add_check_sat info fmt =
@@ -789,7 +788,6 @@ let add_check_sat info fmt =
 let print_ldecl_axiom info fmt (ls, vls, t) =
   let tvs = Term.t_ty_freevars Ty.Stv.empty t in
   let tvs = List.fold_left (fun acc vs -> Ty.ty_freevars acc vs.vs_ty) tvs vls in
-  fprintf fmt ";; %S@\n" ls.ls_name.id_string;
   fprintf fmt
     "@[<hv2>(assert@ @[<hv2>%a@])@]@\n@\n"
     (print_par info (fun fmt -> fprintf fmt
@@ -819,10 +817,6 @@ let print_prop_decl vc_loc vc_attrs env printing_info info fmt k pr f = match k 
   | Pgoal ->
       let tvs = Term.t_ty_freevars Ty.Stv.empty f in
       if not (Ty.Stv.is_empty tvs) then unsupported "smt: monomorphise goal must be applied";
-      fprintf fmt ";; Goal %S@\n" pr.pr_name.id_string;
-      (match pr.pr_name.id_loc with
-        | None -> ()
-        | Some loc -> fprintf fmt ";; File %a@\n" Loc.pp_position loc);
       info.info_in_goal <- true;
       fprintf fmt "@[(assert@\n";
       fprintf fmt "  @[(not@ %a))@]@\n@\n" (print_fmla info) f;
