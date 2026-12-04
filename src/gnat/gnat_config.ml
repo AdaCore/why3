@@ -289,6 +289,9 @@ let options = Arg.align [
 
 let () = Arg.parse options set_filename usage_msg
 
+let cache_config_files =
+  Gnat_util.gnatprove_why3conf_file :: Option.to_list !opt_why3_conf_file
+
 let merge_opt_keep_first _ v1 v2 =
   match v1, v2 with
   | None, x -> x
@@ -786,7 +789,7 @@ let session_dir =
      Filename.concat (Filename.concat dir_name "sessions")
                      (Filename.basename project_dir)
 
-let session_file = Filename.concat session_dir "why3ession.xml"
+let session_file = Filename.concat session_dir db_filename
 
 let logging = !opt_logging
 let entity =
@@ -813,3 +816,86 @@ let limit_lines =
       with End_of_file -> acc
     in
     List.rev (read_line init)
+
+let cache_parameters () =
+  let open Json_base in
+  let option f = function None -> Null | Some x -> f x in
+  let location loc =
+    List (List.map (fun loc ->
+      let file, line, col = Gnat_loc.explode loc in
+      Record ["file", String file; "line", Int line; "column", Int col]) loc)
+  in
+  let line = function
+    | Gnat_expl.Limit_Line loc -> Record ["line", location loc]
+    | Gnat_expl.Limit_Check check -> Record [
+        "check", String (Gnat_expl.check_kind_to_ada check.Gnat_expl.check_kind);
+        "location", location check.Gnat_expl.sloc
+      ]
+  in
+  let region region =
+    let context, file, first, last = Gnat_loc.explode_region region in
+    Record ["context", location context; "file", String file;
+            "first_line", Int first; "last_line", Int last]
+  in
+  let limits limits = Record [
+    "time", StandardFloat limits.Call_provers.limit_time;
+    "memory", Int limits.Call_provers.limit_mem;
+    "steps", Int limits.Call_provers.limit_steps
+  ] in
+  let prover p = Record [
+    "name", String p.prover_name;
+    "alternative", String p.prover_altern
+  ] in
+  let attempt ~warning p = Record [
+    "prover", prover p;
+    "limits", limits (limit ~prover:p ~warning)
+  ] in
+  let rac =
+    if not giant_step_rac then Null
+    else
+      let rac_limits = match prover_ce with
+        | None -> Call_provers.empty_limits
+        | Some p -> limit ~prover:p ~warning:false
+      in
+      let rac_limits = match rac_timelimit with
+        | None -> rac_limits
+        | Some time -> { rac_limits with Call_provers.limit_time = float time }
+      in
+      Record [
+        "prover", option (fun name ->
+          prover (filter_one_prover config (mk_filter_prover name)).prover) rac_prover;
+        "limits", limits rac_limits
+      ]
+  in
+  let flags = Debug.list_flags () |> List.filter_map (fun (name, flag, _, _) ->
+    if Debug.test_flag flag then Some name else None) |> List.sort String.compare in
+  (* Keep this explicit schema in sync with result-affecting configuration.
+     Resource contents are hashed separately; input/resource paths, server
+     plumbing, parallelism, and the spelling or order of options are not proof
+     inputs. Source filenames in proof restrictions remain significant.
+     Prover order is significant for default warning prover. *)
+  let parameters = Record [
+    "entity", Int entity;
+    "proof_mode", String (match proof_mode with
+      | Progressive -> "progressive" | No_WP -> "no_wp" | All_Split -> "all_split"
+      | Per_Path -> "per_path" | Per_Check -> "per_check");
+    "lazy", Bool lazy_;
+    "force", Bool force;
+    "replay", Bool replay;
+    "provers", List (List.map (attempt ~warning:false) provers);
+    "counterexamples", Bool counterexamples;
+    "counterexample_prover", option (attempt ~warning:false) prover_ce;
+    "warning_prover", option (attempt ~warning:true) prover_warn;
+    "giant_step_rac", Bool giant_step_rac;
+    "rac", rac;
+    "limit_lines", List (List.sort_uniq Stdlib.compare (List.map line limit_lines));
+    "limit_region", option region limit_region;
+    "debug", Bool debug;
+    "debug_save_vcs", Bool debug_save_vcs;
+    "debug_prover_errors", Bool debug_prover_errors;
+    "debug_flags", List (List.map (fun name -> String name) flags);
+    "logging", Bool logging;
+    "stagger_ms", Int stagger_ms;
+    "stagger_window", option (fun n -> Int n) stagger_window
+  ] in
+  Format.asprintf "%a" print_json_single_line parameters
