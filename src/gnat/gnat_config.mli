@@ -5,6 +5,9 @@ open Why3
 val config : Whyconf.config
 val env : Env.env
 
+val cache : Gnat_cache_client.t option
+(* Whole-run cache backend, if requested. *)
+
 val cache_parameters : unit -> string
 (* Deterministic, explicit snapshot of effective result-affecting settings.
    Includes resolved prover selections, effective budgets, parsed restrictions,

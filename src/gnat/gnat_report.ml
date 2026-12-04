@@ -39,19 +39,21 @@ type msg =
 
 let msg_set : msg Gnat_expl.HCheck.t = Gnat_expl.HCheck.create 17
 
-let warning_list : string list ref = ref []
+type warning = { message : string; cacheable : bool }
 
-let add_warning ?loc s =
-  let s =
+let warning_list : warning list ref = ref []
+
+let add_warning ?(cacheable = true) ?loc message =
+  let message =
     match loc with
     | Some loc ->
         let file, line1, col1, line2, col2 = Loc.get loc in
-        Format.sprintf "%s:(%d:%d)-(%d:%d): %s" file line1 col1 line2 col2 s
-    | None -> s
+        Format.sprintf "%s:(%d:%d)-(%d:%d): %s" file line1 col1 line2 col2 message
+    | None -> message
   in
-  warning_list := s :: !warning_list
+  warning_list := { message; cacheable } :: !warning_list
 
-let () = Loc.set_warning_hook add_warning
+let () = Loc.set_warning_hook (add_warning ~cacheable:true)
 
 let adapt_stats statsopt =
   match statsopt with
@@ -240,10 +242,10 @@ let get_results () =
   in
   "results", List (List.map get_msg (sort_messages msg_set))
 
-let get_warnings () =
-  match !warning_list with
+let get_warnings = function
   | [] -> []
-  | l -> [("warnings", List (List.map (fun elem -> String elem) l))]
+  | warnings ->
+      ["warnings", List (List.map (fun warning -> String warning.message) warnings)]
 
 let get_timings () =
   let l = Hashtbl.fold (fun k v acc -> (k,v)::acc) (Debug.Stats.get_timings ()) [] in
@@ -253,14 +255,26 @@ let get_timings () =
 let get_entity () =
   "entity", Int Gnat_config.entity
 
-(* The main function, where we build the final Record to be printed using
-Why3.Json_base.print_json function. *)
-let print_messages () =
-  print_json_single_line Format.std_formatter (
-    Record (
-      List.concat [
-        [get_results (); get_timings (); get_entity ()];
-        get_warnings ()
-      ]
-    )
-  )
+let print_messages ?cache () =
+  let fields = [get_results (); get_timings (); get_entity ()] in
+  let serialize warnings =
+    let report = Record (fields @ get_warnings warnings) in
+    Format.asprintf "%a" print_json_single_line report in
+  let warnings = !warning_list in
+  let text = serialize warnings in
+  Format.printf "%s%!" text;
+  Option.iter (fun cache ->
+    let cached_text =
+      if List.for_all (fun warning -> warning.cacheable) warnings then text
+      else serialize (List.filter (fun warning -> warning.cacheable) warnings) in
+    Gnat_cache.set cache cached_text) cache
+
+let print_cached ~source text =
+  let length = String.length text in
+  if length <= 2 || text.[0] <> '{' || text.[length - 1] <> '}' then false
+  else begin
+    (* Prefix the source field while preserving the original report bytes. *)
+    Format.printf "{\"from_cache\":%a,%s%!"
+      print_json_single_line (String source) (String.sub text 1 (length - 1));
+    true
+  end

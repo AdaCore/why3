@@ -85,7 +85,7 @@ let observe_prover_status c pa pas =
      in
      if Gnat_config.debug_prover_errors && high_failure &&
         not (Gnat_config.is_ce_prover session pa) then
-       Gnat_report.add_warning r.Call_provers.pr_output;
+       Gnat_report.add_warning ~cacheable:false r.Call_provers.pr_output;
      (if answer = Call_provers.Valid then
        match r.Call_provers.pr_cache_source with
        | Some "file" ->
@@ -98,7 +98,7 @@ let observe_prover_status c pa pas =
        let s = Format.asprintf "Internal Why3 unexpected error during \
                                 elaboration of prover file:\n %a"
            Exn_printer.exn_printer e in
-       Gnat_report.add_warning s
+       Gnat_report.add_warning ~cacheable:false s
    | _ ->
        ()
 
@@ -272,15 +272,15 @@ let escape_formatter = Format.formatter_of_buffer escape_buffer
 let () = Debug.set_debug_formatter escape_formatter
 
 (* This is to be executed when scheduling ends *)
-let ending c () =
+let ending c cache () =
   Debug.Stats.record_timing "gnatwhy3.run_vcs"
     (fun () -> C.remove_all_valid_ce_attempt c.Controller_itp.controller_session);
   Debug.Stats.record_timing "gnatwhy3.save_session" (fun () -> C.save_session c);
   Gnat_checks.iter (report_messages c);
   let s = Buffer.contents escape_buffer in
   if s <> "" then
-    Gnat_report.add_warning s;
-  Gnat_report.print_messages ();
+    Gnat_report.add_warning ~cacheable:false s;
+  Gnat_report.print_messages ?cache ();
   (* Dump profiling data (when compiled with profiling enabled) to file whose
      name is based on the processed .mlw file; otherwise profile data from
      several compilation would be written to a single gmon.out file and
@@ -318,6 +318,12 @@ let save_session_and_exit c signum =
  *)
 
 let _ =
+  let cache = Option.bind Gnat_config.cache Gnat_cache.create in
+  let warn message = Gnat_report.add_warning ~cacheable:false message in
+  begin match Option.bind cache (Gnat_cache.get ~warn) with
+  | Some (source, text) when Gnat_report.print_cached ~source text -> exit 0
+  | _ -> ()
+  end;
   if Gnat_config.debug then Debug.(set_flag (lookup_flag "gnat_ast"));
   Debug.set_flag Pinterp.debug_disable_builtin_mach;
   Debug.set_flag Debug.stats;
@@ -356,7 +362,7 @@ let _ =
         (* we should never get here *)
         ()
     end;
-    Gnat_scheduler.main_loop (ending c)
+    Gnat_scheduler.main_loop (ending c cache)
   with e when Debug.test_flag Debug.stack_trace -> raise e
   | Out_of_memory as e -> raise e
   | e ->

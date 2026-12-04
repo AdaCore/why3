@@ -169,8 +169,14 @@ val register : Gnat_expl.check -> Json_base.json -> result_info -> unit
    represented by [info] for a given [check]. The [check_tree] is a
    json object encoding the session tree of the check. *)
 
-val print_messages : unit -> unit
-(* print all messages that have been registered so far. Also
-   print the result file. *)
+val print_messages : ?cache:Gnat_cache.t -> unit -> unit
+(* Print all messages registered so far. If a cache insertion context is
+   supplied, store the report with only its cacheable warnings. *)
 
-val add_warning : ?loc:Loc.position -> string -> unit
+val print_cached : source:string -> string -> bool
+(* Print a cached report with its source. Return false if the report lacks
+   the enclosing braces of a nonempty report object. *)
+
+val add_warning : ?cacheable:bool -> ?loc:Loc.position -> string -> unit
+(* Add a warning to the live report. Use [~cacheable:false] for diagnostics
+   specific to the current invocation. Warnings are cacheable by default. *)

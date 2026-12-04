@@ -58,6 +58,7 @@ let opt_replay = ref false
 let opt_prepare_shared = ref false
 
 let opt_why3_conf_file : string option ref = ref None
+let opt_cache : string option ref = ref None
 
 let set_why3_conf s =
   if s != "" then
@@ -270,6 +271,8 @@ let options = Arg.align [
           " Build user libraries for manual provers";
    "--why3-conf", Arg.String set_why3_conf,
           " Specify additionnal configuration file";
+   "--cache", Arg.String (fun s -> opt_cache := Some s),
+          " Cache whole-run reports using file:<directory> or hostname:port";
    "--counterexample", Arg.String set_ce_mode,
           " on if the counterexample for unproved VC should be get, off elsewhere";
    "--giant-step-rac", Arg.String set_giant_step_rac,
@@ -288,6 +291,11 @@ let options = Arg.align [
 ]
 
 let () = Arg.parse options set_filename usage_msg
+
+let cache =
+  try Option.map Gnat_cache_client.create !opt_cache with
+  | Gnat_cache_client.Invalid_spec s ->
+      Gnat_util.abort_with_message ~internal:false s
 
 let cache_config_files =
   Gnat_util.gnatprove_why3conf_file :: Option.to_list !opt_why3_conf_file
