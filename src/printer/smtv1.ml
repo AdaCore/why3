@@ -206,13 +206,9 @@ let print_decl info fmt d = match d.d_node with
   | Dprop (Paxiom, pr, _) when Mid.mem pr.pr_name info.info_syn -> ()
   | Dprop (Paxiom, pr, f) ->
       fprintf fmt "@[<hov 2>;; %s@\n:assumption@ %a@]@\n@\n"
-        pr.pr_name.id_string (print_fmla info) f
-  | Dprop (Pgoal, pr, f) ->
+        (strip_trailing_digits pr.pr_name.id_string) (print_fmla info) f
+  | Dprop (Pgoal, _, f) ->
       fprintf fmt "@[:formula@\n";
-      fprintf fmt "@[;; %a@]@\n" print_ident pr.pr_name;
-      (match pr.pr_name.id_loc with
-        | Some loc -> fprintf fmt " @[;; File %a@]@\n" Loc.pp_position loc
-        | None -> ());
       fprintf fmt "  @[(not@ %a)@]@\n" (print_fmla info) f
   | Dprop (Plemma, _, _) -> assert false
 

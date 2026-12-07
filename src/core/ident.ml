@@ -227,24 +227,24 @@ type ident_printer = {
   strip_numbers : bool;
 }
 
+let strip_trailing_digits name =
+  let rec scan n =
+    if n > 0 then match name.[n - 1] with
+      | '0'..'9' -> scan (n - 1)
+      | _ -> n
+    else n
+  in
+  let len = String.length name in
+  let stop = scan len in
+  if stop = len then name else String.sub name 0 stop
+
 (* name is already sanitized.  When [strip] is set, any trailing digits are
    dropped before disambiguation so that pre-existing numbering is
    canonicalized away; uniqueness is then re-established by the usual indexing.
    This loses information, so it should only be requested where the original
    numbering is known to be irrelevant. *)
 let find_unique ?(strip = false) indices name =
-  let name =
-    if not strip then name else
-    let last_non_num_index =
-      let rec aux i =
-        if i < 0 then -1 else
-        match name.[i] with
-        | '0'..'9' -> aux (pred i)
-        | _ -> i
-      in aux (String.length name - 1)
-    in
-    String.sub name 0 (last_non_num_index + 1)
-  in
+  let name = if strip then strip_trailing_digits name else name in
   let specname ind =
     (* If the symbol is infix/prefix *and* the name has not been
        sanitized for provers, we don't want to disambiguate with
