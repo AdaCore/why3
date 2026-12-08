@@ -1420,8 +1420,9 @@ let read_channel env path filename c =
       print_mlw_file ~mark:(msg, pos) ();
       raise (Located_by_marker (mlw_filename, e))
   | exception e ->
+      let backtrace = Printexc.get_raw_backtrace () in
       print_mlw_file ();
-      raise e
+      Printexc.raise_with_backtrace e backtrace
 
 let () =
   Env.register_format ~desc:"Gnat@ AST@ in@ JSON@ format"
