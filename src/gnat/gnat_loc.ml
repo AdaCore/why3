@@ -28,6 +28,8 @@ let mk_loc fn l c ctx =
 let mk_region loc fn f l =
   { context = loc; rfile = fn; first_line = f; last_line = l }
 
+let explode_region r = r.context, r.rfile, r.first_line, r.last_line
+
 let mk_loc_line fn l = mk_loc fn l 0 None
 
 let simple_print_loc fmt l =

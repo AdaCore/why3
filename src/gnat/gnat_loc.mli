@@ -10,6 +10,8 @@ val get_file : simple_loc -> string
 val get_line : simple_loc -> int
 val get_col : simple_loc -> int
 val explode : simple_loc -> string * int * int
+val explode_region : region -> loc * string * int * int
+(* Return the context, file, first line, and last line of a region. *)
 
 val set_col : loc -> int -> loc
 (* set column of the last simple loc in the list *)
